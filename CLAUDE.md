@@ -66,6 +66,13 @@
 - 后续所有 Bash 命令：**不要 `cd` 进含中文的目录**，直接用相对路径（shell 起始目录即项目目录）。
 - 终端里中文输出显示乱码是 Git Bash 控制台编码显示问题，不影响实际文件（可用 `ls -la` / 码点确认真实文件名）。
 
+## 隐藏彩蛋：贪吃蛇小游戏（2026-11-26，分支 feature/snake-game）
+- 入口：连点侧边栏左下角数据卡片 3 次（每次间隔 <0.9 秒）打开；侧边栏不显示游戏入口。
+- 规则：经典模式 —— 撞墙或撞到自己结束；吃豆变长、越吃越快；空格暂停、R 重开、Esc 关闭。
+- 豆的样式：从 icons.py 已有的表情中随机挑选。
+- 最高分：QSettings("PcWarehouse", "SnakeGame") 的 high_score 键，存本机注册表。
+- 代码：widgets/snake_game.py（SnakeCanvas 画布 + SnakeGameDialog 窗口）。
+
 ## 版本管理（2026-11-26 用户确认）
 - 本地 git 仓库，主分支 `main`；用户确认的方案是「只放代码和文档，不加额外备份」。
 - `.gitignore` 排除：`__pycache__/`、`build/`、`dist/`（exe 约 80MB，重新打包即可）、`*.spec`、`data/`（用户真实数据库）。

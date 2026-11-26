@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-from PySide6.QtCore import Qt
+import time
+
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QListWidget, QStackedWidget, QFrame,
@@ -11,6 +13,18 @@ from widgets.product_page import ProductPage
 from widgets.category_page import CategoryPage
 from widgets.record_page import RecordPage
 from widgets.stats_page import StatsPage
+from widgets.snake_game import SnakeGameDialog
+
+
+class ClickableFrame(QFrame):
+    """可点击的 QFrame（用于隐藏彩蛋入口）。"""
+
+    clicked = Signal()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(event)
 
 
 STYLE = """
@@ -187,9 +201,12 @@ class MainWindow(QMainWindow):
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sv.addWidget(self.nav, 1)
 
-        # 底部数据小卡片
-        info = QFrame()
+        # 底部数据小卡片（彩蛋入口：连点 3 次打开小游戏）
+        info = ClickableFrame()
         info.setObjectName("sideInfo")
+        self.info_frame = info
+        self._secret_clicks = []
+        info.clicked.connect(self._on_info_clicked)
         iv = QVBoxLayout(info)
         iv.setContentsMargins(14, 12, 14, 12)
         iv.setSpacing(8)
@@ -211,6 +228,10 @@ class MainWindow(QMainWindow):
 
         iv.addLayout(info_row("产品总数", self.info_products))
         iv.addLayout(info_row("低库存", self.info_low))
+
+        # 让卡片里的文字不拦截鼠标点击，点击能落到卡片本身上
+        for child in info.findChildren(QLabel):
+            child.setAttribute(Qt.WA_TransparentForMouseEvents, True)
 
         info_wrap = QHBoxLayout()
         info_wrap.setContentsMargins(14, 0, 14, 0)
@@ -258,3 +279,15 @@ class MainWindow(QMainWindow):
             self.info_low.setText(f'<span style="color:#dc2626;">{low}</span>')
         else:
             self.info_low.setText("0")
+
+    # ---------- 隐藏彩蛋：连点 3 次打开贪吃蛇 ----------
+    def _on_info_clicked(self):
+        now = time.monotonic()
+        self._secret_clicks = [t for t in self._secret_clicks if now - t < 0.9]
+        self._secret_clicks.append(now)
+        if len(self._secret_clicks) >= 3:
+            self._secret_clicks.clear()
+            self._open_snake_game()
+
+    def _open_snake_game(self):
+        SnakeGameDialog(self).exec()
