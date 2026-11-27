@@ -5,8 +5,9 @@
 数据保存在程序目录下的 data/inventory.db 文件中。
 """
 import os
-import sys
 import sqlite3
+import sys
+from datetime import datetime
 
 
 def app_dir() -> str:
@@ -24,6 +25,53 @@ DB_PATH = os.path.join(DATA_DIR, "inventory.db")
 
 def ensure_data_dir():
     os.makedirs(DATA_DIR, exist_ok=True)
+
+
+# 升级前最多保留几份数据库备份（更老的会自动删掉，免得占空间）
+BACKUP_KEEP = 3
+
+
+def _backup_before_migration(conn) -> str | None:
+    """升级数据库结构之前，先把整个数据库复制一份。
+
+    文件名带时间戳（inventory.db.bak-20261127-193000），这样每次升级前的状态
+    都留得住；只保留最近 BACKUP_KEEP 份。用 SQLite 自带的 backup 接口复制，
+    比直接拷文件更稳（不会拷到写了一半的数据）。
+    """
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    target = f"{DB_PATH}.bak-{stamp}"
+    # 同一秒内连续调用会重名，加个序号区分
+    n = 1
+    while os.path.exists(target):
+        target = f"{DB_PATH}.bak-{stamp}-{n}"
+        n += 1
+    try:
+        bak = sqlite3.connect(target)
+        try:
+            conn.backup(bak)
+        finally:
+            bak.close()
+    except (sqlite3.Error, OSError):
+        # 备份失败不能让程序起不来，但要明确提醒用户
+        print(f"警告：升级前备份数据库失败，未能生成 {target}", file=sys.stderr)
+        return None
+    _prune_backups()
+    return target
+
+
+def _prune_backups():
+    """只保留最近的 BACKUP_KEEP 份升级备份，更老的删掉。"""
+    folder = os.path.dirname(DB_PATH)
+    prefix = os.path.basename(DB_PATH) + ".bak-"
+    backups = sorted(
+        (name for name in os.listdir(folder) if name.startswith(prefix)),
+        reverse=True,  # 文件名里的时间戳可以直接按字符串排序
+    )
+    for name in backups[BACKUP_KEEP:]:
+        try:
+            os.remove(os.path.join(folder, name))
+        except OSError:
+            pass
 
 
 def get_conn() -> sqlite3.Connection:
@@ -92,13 +140,19 @@ def init_db():
         """
     )
 
-    # 旧版本数据库升级：补上 is_builtin 列，并把自带分类标记出来
+    # 旧版本数据库升级：补上 is_builtin 列，并把自带分类标记出来。
+    # 升级会改表结构，所以先整库备份一份（备份失败不拦启动，只打警告）。
     cols = [r["name"] for r in cur.execute("PRAGMA table_info(categories)")]
     if "is_builtin" not in cols:
+        _backup_before_migration(conn)
         cur.execute(
             "ALTER TABLE categories ADD COLUMN is_builtin INTEGER NOT NULL DEFAULT 0"
         )
-        _mark_builtin_existing(cur)
+    # 不管这次是不是刚升级，都按默认分类名单重新标记一遍。
+    # 原因：如果上次升级中途失败（列加上了、标记没跑完），下次启动能自动补上，
+    # 避免自带分类悄悄变成"可改名、可删除"。重复执行没有副作用：
+    # 只按"同名 + 同一个父分类"匹配，不会误伤用户自建的分类。
+    _mark_builtin_existing(cur)
 
     # 首次运行：分类表为空则写入默认分类
     cur.execute("SELECT COUNT(*) AS c FROM categories")

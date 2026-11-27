@@ -1,6 +1,10 @@
 # Python 缓存
 __pycache__/
 *.py[cod]
+.pytest_cache/
+
+# 本机的编辑器/助手个人设置（不进版本库）
+.claude/settings.local.json
 
 # PyInstaller 打包产物（体积大，不入版本库；需要时重新打包生成）
 build/
